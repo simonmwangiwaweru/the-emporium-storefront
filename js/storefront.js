@@ -709,7 +709,7 @@ function initPantrySpotlight() {
   const panels = [...pantrySpotlight.querySelectorAll('[data-spotlight-panel]')];
   if (!tabs.length) return;
 
-  const CYCLE_MS = 6000;
+  const CYCLE_MS = 4000;
   let activeIndex = 0;
   let timerId = null;
   let isPaused = false;
