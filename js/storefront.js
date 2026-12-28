@@ -6,6 +6,88 @@ import {
 import { initScrollReveal } from './reveal.js';
 
 const PHONE = '254794529421'; // 0794529421 with country code, no leading zero
+const FIRESTORE_PRODUCTS_URL =
+  'https://firestore.googleapis.com/v1/projects/the-emporium-b50e5/databases/(default)/documents/products';
+const MASK_PARAMS = ['name', 'brand', 'category', 'price', 'unit', 'inStock', 'imageVersion']
+  .map((f) => `mask.fieldPaths=${f}`)
+  .join('&');
+const remoteImageCache = new Map();
+const remoteImageObserver =
+  'IntersectionObserver' in window
+    ? new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target;
+            remoteImageObserver.unobserve(target);
+            hydrateRemoteImage(target._product, target);
+          });
+        },
+        { rootMargin: '240px 0px' }
+      )
+    : null;
+
+function decodeFirestoreValue(value) {
+  if (!value) return null;
+  if ('stringValue' in value) return value.stringValue;
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('doubleValue' in value) return Number(value.doubleValue);
+  if ('nullValue' in value) return null;
+  return null;
+}
+
+function decodeFirestoreDoc(doc) {
+  const id = doc.name.split('/').pop();
+  const data = { id };
+  for (const [key, val] of Object.entries(doc.fields || {})) {
+    data[key] = decodeFirestoreValue(val);
+  }
+  return data;
+}
+
+async function fetchProductMetadata() {
+  const items = [];
+  let pageToken = '';
+  do {
+    const query = `pageSize=100&${MASK_PARAMS}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`;
+    const res = await fetch(`${FIRESTORE_PRODUCTS_URL}?${query}`);
+    if (!res.ok) throw new Error(`Firestore REST error: ${res.status}`);
+    const payload = await res.json();
+    (payload.documents || []).forEach((doc) => items.push(decodeFirestoreDoc(doc)));
+    pageToken = payload.nextPageToken || '';
+  } while (pageToken);
+  return items;
+}
+
+async function hydrateRemoteImage(product, photoEl) {
+  if (!product || !photoEl) return;
+  let src = remoteImageCache.get(product.id);
+  if (src === undefined) {
+    try {
+      const res = await fetch(`${FIRESTORE_PRODUCTS_URL}/${encodeURIComponent(product.id)}?mask.fieldPaths=image`);
+      if (!res.ok) return;
+      const payload = await res.json();
+      src = decodeFirestoreValue(payload.fields?.image) || '';
+      remoteImageCache.set(product.id, src);
+    } catch {
+      return;
+    }
+  }
+  if (!src) {
+    const placeholder = photoEl.querySelector('.product-placeholder');
+    if (placeholder) placeholder.innerHTML = '<span class="material-symbols-outlined">nutrition</span>No photo';
+    return;
+  }
+  product.image = src;
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = product.name || '';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  const placeholder = photoEl.querySelector('.product-placeholder');
+  if (placeholder) placeholder.replaceWith(img);
+}
 
 const CATEGORY_LABELS = {
   all: 'All',
@@ -22,6 +104,21 @@ const CATEGORY_LABELS = {
   oils: 'Oils',
   others: 'Others'
 };
+
+const CATEGORY_ORDER = [
+  'tea',
+  'tea-bags',
+  'coffee',
+  'spices-powder',
+  'spices-whole',
+  'herbs',
+  'salt',
+  'nuts',
+  'dried-fruits',
+  'honey',
+  'oils',
+  'others'
+];
 
 function spiceSubcategory(text) {
   if (/curry\s*powder|cayenne|paprika/.test(text)) return 'spices-powder';
@@ -62,6 +159,9 @@ const headerSearchSuggestions = document.getElementById('header-search-suggestio
 const shopMenuToggle = document.getElementById('shop-menu-toggle');
 const shopMenuPanel = document.getElementById('shop-menu-panel');
 const collectionsScroll = document.getElementById('collections-scroll');
+const catalogueTabs = document.getElementById('catalogue-tabs');
+const catalogueReset = document.getElementById('catalogue-reset');
+const pantrySpotlight = document.getElementById('pantry-spotlight');
 const productDialog = document.getElementById('product-dialog');
 const productStories = document.getElementById('product-stories');
 const dialogVisual = document.getElementById('product-dialog-visual');
@@ -260,12 +360,24 @@ function buildCard(product) {
     const img = document.createElement('img');
     img.src = product.image;
     img.alt = product.name || '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
     photo.appendChild(img);
   } else {
     const placeholder = document.createElement('div');
     placeholder.className = 'product-placeholder';
-    placeholder.innerHTML = '<span class="material-symbols-outlined">nutrition</span>No photo';
+    placeholder.innerHTML = product._needsRemoteImage
+      ? '<span class="material-symbols-outlined">nutrition</span>Loading photo'
+      : '<span class="material-symbols-outlined">nutrition</span>No photo';
     photo.appendChild(placeholder);
+    if (product._needsRemoteImage) {
+      if (remoteImageObserver) {
+        photo._product = product;
+        remoteImageObserver.observe(photo);
+      } else {
+        hydrateRemoteImage(product, photo);
+      }
+    }
   }
 
   if (product.inStock === false) {
@@ -294,29 +406,22 @@ function buildCard(product) {
   name.textContent = product.name || '';
   info.appendChild(name);
 
-  if (product.brand) {
-    const brand = document.createElement('p');
-    brand.className = 'product-brand';
-    brand.textContent = product.brand;
-    info.appendChild(brand);
-  }
-
-  const category = document.createElement('p');
-  category.className = 'product-category';
-  category.textContent = CATEGORY_LABELS[productCategory(product)] || 'Others';
-  info.appendChild(category);
+  const meta = document.createElement('div');
+  meta.className = 'product-meta';
 
   const price = document.createElement('p');
   price.className = 'product-price';
-  price.textContent = product.price || 'Contact for price';
-  info.appendChild(price);
+  price.textContent = product.price || 'Price on request';
+  meta.appendChild(price);
 
   if (product.unit) {
     const unit = document.createElement('p');
     unit.className = 'product-unit';
     unit.textContent = product.unit;
-    info.appendChild(unit);
+    meta.appendChild(unit);
   }
+
+  info.appendChild(meta);
 
   card.appendChild(info);
 
@@ -495,16 +600,95 @@ function renderWithTransition() {
   }
 }
 
-function render() {
-  grid.innerHTML = '';
-  const filtered = allProducts.filter(matchesFilters);
-
+function syncCategoryControls() {
   document.querySelectorAll('.collection-card').forEach((button) => {
     const isActive = button.dataset.category === currentCategory;
     button.classList.toggle('is-active', isActive);
     button.setAttribute('aria-pressed', String(isActive));
   });
+  if (catalogueTabs) {
+    catalogueTabs.querySelectorAll('.catalogue-tab').forEach((tab) => {
+      const isActive = tab.dataset.tabCategory === currentCategory;
+      tab.classList.toggle('is-active', isActive);
+      tab.setAttribute('aria-selected', String(isActive));
+    });
+  }
+  if (catalogueReset) {
+    catalogueReset.hidden = currentCategory === 'all' && !searchTerm;
+  }
+}
 
+function renderGroupedShelves() {
+  grid.classList.remove('product-grid');
+  grid.classList.add('catalogue-shelves');
+
+  const grouped = new Map();
+  CATEGORY_ORDER.forEach((key) => grouped.set(key, []));
+  allProducts.forEach((product) => {
+    const key = productCategory(product);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(product);
+  });
+
+  let shelfCount = 0;
+  CATEGORY_ORDER.forEach((key) => {
+    const items = grouped.get(key) || [];
+    if (!items.length) return;
+    shelfCount++;
+
+    const shelf = document.createElement('section');
+    shelf.className = 'catalogue-shelf';
+    shelf.setAttribute('aria-label', CATEGORY_LABELS[key] || key);
+
+    const head = document.createElement('div');
+    head.className = 'catalogue-shelf__head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'catalogue-shelf__title';
+    const heading = document.createElement('h3');
+    heading.textContent = CATEGORY_LABELS[key] || key;
+    const count = document.createElement('span');
+    count.textContent = `${items.length} ${items.length === 1 ? 'item' : 'items'}`;
+    titleWrap.append(heading, count);
+    head.appendChild(titleWrap);
+
+    if (items.length > 4) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'catalogue-shelf__more';
+      more.innerHTML = `View all ${items.length} <span aria-hidden="true">→</span>`;
+      more.addEventListener('click', () => {
+        currentCategory = key;
+        renderWithTransition();
+        document.getElementById('products').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      head.appendChild(more);
+    }
+
+    const row = document.createElement('div');
+    row.className = 'catalogue-shelf__grid';
+    items.slice(0, 4).forEach((product) => row.appendChild(buildCard(product)));
+
+    shelf.append(head, row);
+    grid.appendChild(shelf);
+  });
+
+  gridCount.textContent = `${shelfCount} categories · ${allProducts.length} products`;
+}
+
+function render() {
+  grid.innerHTML = '';
+  syncCategoryControls();
+
+  if (currentCategory === 'all' && !searchTerm && allProducts.length > 0) {
+    renderGroupedShelves();
+    return;
+  }
+
+  grid.classList.remove('catalogue-shelves');
+  grid.classList.add('product-grid');
+
+  const filtered = allProducts.filter(matchesFilters);
   gridCount.textContent = `${CATEGORY_LABELS[currentCategory] || 'All'} · ${filtered.length}`;
 
   if (filtered.length === 0) {
@@ -516,6 +700,37 @@ function render() {
   }
 
   filtered.forEach((product) => grid.appendChild(buildCard(product)));
+}
+
+function initPantrySpotlight() {
+  if (!pantrySpotlight) return;
+  const tabs = [...pantrySpotlight.querySelectorAll('[data-spotlight-tab]')];
+  const images = [...pantrySpotlight.querySelectorAll('[data-spotlight-img]')];
+  const panels = [...pantrySpotlight.querySelectorAll('[data-spotlight-panel]')];
+
+  const activate = (index) => {
+    tabs.forEach((tab, i) => {
+      const active = i === index;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+    images.forEach((img, i) => {
+      img.classList.toggle('is-active', i === index);
+    });
+    panels.forEach((panel, i) => {
+      const active = i === index;
+      panel.classList.toggle('is-active', active);
+      panel.hidden = !active;
+    });
+  };
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => activate(Number(tab.dataset.spotlightTab)));
+  });
+
+  pantrySpotlight.querySelectorAll('[data-spotlight-category]').forEach((btn) => {
+    btn.addEventListener('click', () => showCategory(btn.dataset.spotlightCategory));
+  });
 }
 
 function initProductStories() {
@@ -547,13 +762,32 @@ function initProductStories() {
 
 async function loadProducts() {
   try {
-    const snap = await getDocs(collection(db, 'products'));
-    allProducts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const [productsResult, manifestResult] = await Promise.allSettled([
+      fetchProductMetadata(),
+      fetch('data/product-images.json').then((res) => (res.ok ? res.json() : {}))
+    ]);
+
+    const imageManifest = manifestResult.status === 'fulfilled' && manifestResult.value ? manifestResult.value : {};
+
+    if (productsResult.status === 'fulfilled') {
+      allProducts = productsResult.value.map((product) => {
+        if (!product.imageVersion && imageManifest[product.id]) {
+          return { ...product, image: imageManifest[product.id], _needsRemoteImage: false };
+        }
+        return { ...product, image: null, _needsRemoteImage: true };
+      });
+    } else {
+      const snap = await getDocs(collection(db, 'products'));
+      allProducts = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    }
+
+    grid.setAttribute('aria-busy', 'false');
     renderFeatured();
     render();
     renderHeaderSuggestions();
     initScrollReveal('.product-card', { stagger: 44 });
   } catch (err) {
+    grid.setAttribute('aria-busy', 'false');
     grid.innerHTML = '';
     const msg = document.createElement('p');
     msg.className = 'status-message';
@@ -570,6 +804,26 @@ collectionsScroll.addEventListener('click', (e) => {
   renderWithTransition();
   document.getElementById('products').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
+
+if (catalogueTabs) {
+  catalogueTabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab-category]');
+    if (!tab) return;
+    currentCategory = tab.dataset.tabCategory;
+    if (currentCategory === 'all' && searchTerm) {
+      applySearch('');
+      return;
+    }
+    renderWithTransition();
+  });
+}
+
+if (catalogueReset) {
+  catalogueReset.addEventListener('click', () => {
+    currentCategory = 'all';
+    applySearch('');
+  });
+}
 
 searchInput.addEventListener('input', (e) => {
   applySearch(e.target.value);
@@ -717,7 +971,7 @@ updateCartUi();
 
 loadProducts();
 initScrollReveal('.collection-card', { stagger: 50 });
-initProductStories();
+initPantrySpotlight();
 
 // Whole sections contain essential page content. Keep them visible even if a
 // browser fails to deliver an observer callback; cards retain the subtle cue.

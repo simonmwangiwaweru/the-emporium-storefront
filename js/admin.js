@@ -318,7 +318,10 @@ editForm.addEventListener('submit', async (event) => {
       inStock: editStock.checked
     };
     const photoFile = editPhoto.files[0];
-    if (photoFile) updates.image = await resizeImage(photoFile, 800);
+    if (photoFile) {
+      updates.image = await resizeImage(photoFile, 640);
+      updates.imageVersion = Date.now();
+    }
 
     await updateDoc(doc(db, 'products', editingProduct.id), updates);
     Object.assign(editingProduct, updates);
@@ -349,8 +352,10 @@ addForm.addEventListener('submit', async (e) => {
 
   try {
     let image = null;
+    let imageVersion = null;
     if (photoFile) {
-      image = await resizeImage(photoFile, 800);
+      image = await resizeImage(photoFile, 640);
+      imageVersion = Date.now();
     }
 
     const docRef = await addDoc(collection(db, 'products'), {
@@ -360,6 +365,7 @@ addForm.addEventListener('submit', async (e) => {
       price,
       unit,
       image,
+      imageVersion,
       inStock: true
     });
 
@@ -371,6 +377,7 @@ addForm.addEventListener('submit', async (e) => {
       price,
       unit,
       image,
+      imageVersion,
       inStock: true
     });
 

@@ -1,6 +1,6 @@
 // Client-side photo resize — Canvas/Blob API, not Firebase-specific.
 // Resizes to ~maxWidth wide, returns a base64 data URI (JPEG) ready to store in a Firestore product doc.
-export function resizeImage(file, maxWidth = 800) {
+export function resizeImage(file, maxWidth = 640, quality = 0.76) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
@@ -25,7 +25,7 @@ export function resizeImage(file, maxWidth = 800) {
           reader.readAsDataURL(blob);
         },
         'image/jpeg',
-        0.85
+        quality
       );
     };
     img.onerror = () => {

@@ -11,7 +11,8 @@ const HOST = '0.0.0.0';
 
 app.use('/css', express.static(path.join(__dirname, 'css')));
 app.use('/js', express.static(path.join(__dirname, 'js')));
-app.use('/images', express.static(path.join(__dirname, 'images')));
+app.use('/images', express.static(path.join(__dirname, 'images'), { maxAge: '30d' }));
+app.use('/data', express.static(path.join(__dirname, 'data'), { maxAge: '5m' }));
 app.use('/assets', express.static(path.join(__dirname, 'assets')));
 
 app.get('/', (_req, res) => {
