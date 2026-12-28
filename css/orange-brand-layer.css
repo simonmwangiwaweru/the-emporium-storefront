@@ -452,9 +452,16 @@ body.cart-page { min-height:100dvh; background:#e8edeb; color:var(--emporium-for
 }
 .pantry-spotlight__media {
   position: relative;
-  min-height: 400px;
+  min-height: 410px;
   overflow: hidden;
   background: #e6dfd1;
+  opacity: 0;
+  transform: translate3d(-18px, 0, 0);
+  transition: opacity 800ms cubic-bezier(0.22, 1, 0.36, 1), transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pantry-spotlight.is-entered .pantry-spotlight__media {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 .spotlight-img {
   position: absolute;
@@ -462,16 +469,36 @@ body.cart-page { min-height:100dvh; background:#e8edeb; color:var(--emporium-for
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 35%;
   opacity: 0;
-  transform: scale(1.03);
-  transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform: scale(1.06);
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
 }
-.spotlight-img.is-active { opacity: 1; transform: scale(1); }
+.spotlight-img.is-active {
+  z-index: 1;
+  opacity: 1;
+  animation: spotlight-ken-burns 6500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.pantry-spotlight.is-paused .spotlight-img.is-active {
+  animation-play-state: paused;
+}
+@keyframes spotlight-ken-burns {
+  from { transform: scale(1.07); }
+  to { transform: scale(1); }
+}
 .pantry-spotlight__body {
   display: flex;
   flex-direction: column;
   justify-content: center;
   padding: clamp(32px, 5vw, 56px);
+  opacity: 0;
+  transform: translate3d(18px, 0, 0);
+  transition: opacity 800ms cubic-bezier(0.22, 1, 0.36, 1) 120ms, transform 900ms cubic-bezier(0.22, 1, 0.36, 1) 120ms;
+}
+.pantry-spotlight.is-entered .pantry-spotlight__body {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
 }
 .pantry-spotlight__kicker {
   margin: 0 0 18px;
@@ -495,7 +522,7 @@ body.cart-page { min-height:100dvh; background:#e8edeb; color:var(--emporium-for
   font: 600 .84rem/1 var(--body);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 160ms ease;
+  transition: color 180ms ease;
 }
 .spotlight-tab::after {
   content: "";
@@ -507,12 +534,39 @@ body.cart-page { min-height:100dvh; background:#e8edeb; color:var(--emporium-for
   background: var(--emporium-orange);
   transform: scaleX(0);
   transform-origin: left center;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.spotlight-tab.is-active::after {
+  transform: scaleX(1);
+}
+.spotlight-tab.is-active.is-progressing::after {
+  animation: spotlight-progress 6000ms linear forwards;
+}
+.pantry-spotlight.is-paused .spotlight-tab.is-active.is-progressing::after {
+  animation-play-state: paused;
+}
+@keyframes spotlight-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 .spotlight-tab:hover { color: var(--emporium-forest); }
 .spotlight-tab.is-active { color: var(--emporium-forest); }
-.spotlight-tab.is-active::after { transform: scaleX(1); }
 .spotlight-panel[hidden] { display: none; }
+.spotlight-panel.is-active h2 {
+  animation: spotlight-text-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.spotlight-panel.is-active > p:not(.spotlight-meta) {
+  animation: spotlight-text-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+.spotlight-panel.is-active .spotlight-meta {
+  animation: spotlight-text-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+.spotlight-panel.is-active .spotlight-cta {
+  animation: spotlight-text-in 520ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+@keyframes spotlight-text-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
 .spotlight-panel h2 {
   margin: 0;
   color: var(--emporium-forest);
@@ -558,7 +612,13 @@ body.cart-page { min-height:100dvh; background:#e8edeb; color:var(--emporium-for
   .pantry-spotlight__body { padding: 26px 20px 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spotlight-img, .spotlight-tab::after, .spotlight-cta { transition: none; }
+  .pantry-spotlight__media, .pantry-spotlight__body { opacity: 1; transform: none; transition: none; }
+  .spotlight-img, .spotlight-img.is-active { animation: none; transform: none; transition: none; }
+  .spotlight-tab::after, .spotlight-tab.is-active.is-progressing::after { animation: none; }
+  .spotlight-panel.is-active h2,
+  .spotlight-panel.is-active > p,
+  .spotlight-panel.is-active .spotlight-cta { animation: none; }
+  .spotlight-cta { transition: none; }
 }
 
 /* Slow nonstop alternating category marquee (pauses on hover/focus) */

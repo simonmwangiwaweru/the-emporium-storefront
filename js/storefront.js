@@ -707,30 +707,119 @@ function initPantrySpotlight() {
   const tabs = [...pantrySpotlight.querySelectorAll('[data-spotlight-tab]')];
   const images = [...pantrySpotlight.querySelectorAll('[data-spotlight-img]')];
   const panels = [...pantrySpotlight.querySelectorAll('[data-spotlight-panel]')];
+  if (!tabs.length) return;
+
+  const CYCLE_MS = 6000;
+  let activeIndex = 0;
+  let timerId = null;
+  let isPaused = false;
+  let inView = false;
+
+  const restartTabProgress = (tab) => {
+    tab.classList.remove('is-progressing');
+    void tab.offsetWidth;
+    if (!isPaused && inView && !reduceMotion) {
+      tab.classList.add('is-progressing');
+    }
+  };
+
+  const stopTimer = () => {
+    if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
+  };
+
+  const startTimer = () => {
+    stopTimer();
+    if (reduceMotion || isPaused || !inView) return;
+    timerId = window.setInterval(() => {
+      activate((activeIndex + 1) % tabs.length);
+    }, CYCLE_MS);
+  };
 
   const activate = (index) => {
+    activeIndex = index;
     tabs.forEach((tab, i) => {
       const active = i === index;
       tab.classList.toggle('is-active', active);
+      tab.classList.remove('is-progressing');
       tab.setAttribute('aria-selected', String(active));
+      if (active) restartTabProgress(tab);
     });
     images.forEach((img, i) => {
-      img.classList.toggle('is-active', i === index);
+      const active = i === index;
+      img.classList.remove('is-active');
+      if (active) {
+        void img.offsetWidth;
+        img.classList.add('is-active');
+      }
     });
     panels.forEach((panel, i) => {
       const active = i === index;
-      panel.classList.toggle('is-active', active);
+      panel.classList.remove('is-active');
       panel.hidden = !active;
+      if (active) {
+        void panel.offsetWidth;
+        panel.classList.add('is-active');
+      }
     });
   };
 
   tabs.forEach((tab) => {
-    tab.addEventListener('click', () => activate(Number(tab.dataset.spotlightTab)));
+    tab.addEventListener('click', () => {
+      activate(Number(tab.dataset.spotlightTab));
+      startTimer();
+    });
   });
 
   pantrySpotlight.querySelectorAll('[data-spotlight-category]').forEach((btn) => {
     btn.addEventListener('click', () => showCategory(btn.dataset.spotlightCategory));
   });
+
+  const setPaused = (paused) => {
+    isPaused = paused;
+    pantrySpotlight.classList.toggle('is-paused', paused);
+    if (paused) {
+      stopTimer();
+    } else {
+      startTimer();
+    }
+  };
+
+  pantrySpotlight.addEventListener('mouseenter', () => setPaused(true));
+  pantrySpotlight.addEventListener('mouseleave', () => setPaused(false));
+  pantrySpotlight.addEventListener('focusin', () => setPaused(true));
+  pantrySpotlight.addEventListener('focusout', (event) => {
+    if (!pantrySpotlight.contains(event.relatedTarget)) setPaused(false);
+  });
+
+  if (reduceMotion || !('IntersectionObserver' in window)) {
+    pantrySpotlight.classList.add('is-entered');
+    inView = true;
+    return;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        inView = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          if (!pantrySpotlight.classList.contains('is-entered')) {
+            pantrySpotlight.classList.add('is-entered');
+            restartTabProgress(tabs[activeIndex]);
+          } else if (!isPaused) {
+            tabs[activeIndex].classList.add('is-progressing');
+          }
+          startTimer();
+        } else {
+          stopTimer();
+        }
+      });
+    },
+    { threshold: 0.25 }
+  );
+  observer.observe(pantrySpotlight);
 }
 
 function initProductStories() {
