@@ -967,10 +967,102 @@ detailAddToCart.addEventListener('click', () => {
   window.setTimeout(() => { detailAddToCart.textContent = 'Add to cart'; }, 1200);
 });
 
+function initCategoryMarquee() {
+  if (!collectionsScroll) return;
+  const cards = [...collectionsScroll.querySelectorAll('.collection-card')];
+  if (cards.length < 4) return;
+
+  const midpoint = Math.ceil(cards.length / 2);
+  const rows = [
+    { items: cards.slice(0, midpoint), direction: 'left' },
+    { items: cards.slice(midpoint), direction: 'right' }
+  ];
+
+  collectionsScroll.classList.remove('category-grid');
+  collectionsScroll.classList.add('category-marquee');
+  collectionsScroll.replaceChildren();
+
+  rows.forEach(({ items, direction }) => {
+    const row = document.createElement('div');
+    row.className = `category-marquee-row category-marquee-row--${direction}`;
+
+    const track = document.createElement('div');
+    track.className = 'category-marquee-track';
+
+    const primaryGroup = document.createElement('div');
+    primaryGroup.className = 'category-marquee-group';
+    items.forEach((card) => primaryGroup.appendChild(card));
+
+    const cloneGroup = document.createElement('div');
+    cloneGroup.className = 'category-marquee-group';
+    cloneGroup.setAttribute('aria-hidden', 'true');
+    items.forEach((card) => {
+      const clone = card.cloneNode(true);
+      clone.tabIndex = -1;
+      clone.setAttribute('aria-hidden', 'true');
+      cloneGroup.appendChild(clone);
+    });
+
+    track.append(primaryGroup, cloneGroup);
+    row.appendChild(track);
+    collectionsScroll.appendChild(row);
+  });
+}
+
+function initTypingHeading(elementId) {
+  const heading = document.getElementById(elementId);
+  if (!heading) return;
+  const fullText = heading.textContent.trim();
+  if (!fullText) return;
+
+  if (reduceMotion || !('IntersectionObserver' in window)) return;
+
+  heading.classList.add('typing-heading');
+  heading.setAttribute('aria-label', fullText);
+  heading.textContent = '';
+
+  const textSpan = document.createElement('span');
+  textSpan.className = 'typing-heading__text';
+  const cursor = document.createElement('span');
+  cursor.className = 'typing-heading__cursor';
+  cursor.setAttribute('aria-hidden', 'true');
+  heading.append(textSpan, cursor);
+
+  let started = false;
+  const startTyping = () => {
+    if (started) return;
+    started = true;
+    heading.classList.add('is-typing');
+    let index = 0;
+    const step = () => {
+      index += 1;
+      textSpan.textContent = fullText.slice(0, index);
+      if (index < fullText.length) {
+        window.setTimeout(step, 85);
+      } else {
+        window.setTimeout(() => heading.classList.add('is-done'), 1400);
+      }
+    };
+    window.setTimeout(step, 180);
+  };
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        startTyping();
+      }
+    },
+    { threshold: 0.45 }
+  );
+  observer.observe(heading);
+}
+
 updateCartUi();
 
 loadProducts();
-initScrollReveal('.collection-card', { stagger: 50 });
+initCategoryMarquee();
+initTypingHeading('featured-title');
 initPantrySpotlight();
 
 // Whole sections contain essential page content. Keep them visible even if a
