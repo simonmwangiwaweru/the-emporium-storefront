@@ -1038,7 +1038,7 @@ function initTypingHeading(elementId) {
       index += 1;
       textSpan.textContent = fullText.slice(0, index);
       if (index < fullText.length) {
-        window.setTimeout(step, 85);
+        window.setTimeout(step, 120);
       } else {
         window.setTimeout(() => heading.classList.add('is-done'), 1400);
       }
